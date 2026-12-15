@@ -40,17 +40,50 @@ async function pedir(url: string, method: string, cuerpo?: object) {
 	if (!respuesta.ok || !datos) throw new Error(datos?.error ?? 'Algo falló. Recarga la página e inténtalo de nuevo.');
 }
 
+let turnoRefresco = 0;
+
 /** Vuelve a pedir la página y reemplaza solo el contenido. */
 async function refrescar() {
+	const turno = ++turnoRefresco;
+	const respuesta = await fetch(location.href);
+	if (!respuesta.ok) throw new Error('No se pudo actualizar');
+	const pagina = new DOMParser().parseFromString(await respuesta.text(), 'text/html');
+	// Si entretanto se pidió otra actualización, esta ya es vieja.
+	if (turno === turnoRefresco) uno('#contenido').replaceWith(uno('#contenido', pagina));
+}
+
+// --- Actualización automática ---
+const CADA_MS = 5000;
+let consultando = false;
+
+/** Trae los datos solo si cambiaron en otro dispositivo o pestaña. */
+async function sincronizar() {
+	if (document.hidden || consultando) return;
+	consultando = true;
 	try {
-		const respuesta = await fetch(location.href);
-		if (!respuesta.ok) throw new Error();
-		const pagina = new DOMParser().parseFromString(await respuesta.text(), 'text/html');
-		uno('#contenido').replaceWith(uno('#contenido', pagina));
+		const respuesta = await fetch('/api/version');
+		if (!respuesta.ok) return;
+		const { version } = (await respuesta.json()) as { version: string };
+		if (version !== uno<HTMLElement>('#contenido').dataset.version) await refrescar();
 	} catch {
-		location.reload();
+		// Sin conexión: se vuelve a intentar en la siguiente vuelta.
+	} finally {
+		consultando = false;
 	}
 }
+
+setInterval(sincronizar, CADA_MS);
+document.addEventListener('visibilitychange', sincronizar);
+
+// Los filtros cambian la lista sin recargar la página.
+document.addEventListener('click', (evento) => {
+	const enlace = (evento.target as HTMLElement).closest<HTMLAnchorElement>('.titulo nav a');
+	if (!enlace || evento.ctrlKey || evento.metaKey || evento.shiftKey) return;
+	evento.preventDefault();
+	history.pushState(null, '', enlace.href);
+	refrescar().catch(() => location.reload());
+});
+window.addEventListener('popstate', () => refrescar().catch(() => location.reload()));
 
 let relojAviso: ReturnType<typeof setTimeout>;
 function avisar(texto: string) {
@@ -87,6 +120,11 @@ function abrir(boton: HTMLElement) {
 	if (fila) {
 		idActual = fila.dataset.id!;
 		for (const ref of dialogo.querySelectorAll('[data-ref="monto"]')) ref.textContent = fila.dataset.monto!;
+	}
+	if (dialogo.id === 'capital') {
+		const conCodigo = boton.dataset.conCodigo === 'true';
+		uno<HTMLElement>('[data-solo-editar]', dialogo).hidden = !conCodigo;
+		uno<HTMLInputElement>('.codigo', dialogo).disabled = !conCodigo;
 	}
 	if (dialogo === dialogoAprobar) {
 		formCodigo.hidden = false;
@@ -175,7 +213,10 @@ function leerMonto(form: HTMLFormElement) {
 /** Cada acción devuelve el aviso final, o nada si el diálogo debe seguir abierto. */
 const acciones: Record<string, (form: HTMLFormElement) => Promise<string | void>> = {
 	async capital(form) {
-		await pedir('/api/capital', 'PUT', { capital: leerMonto(form) });
+		await pedir('/api/capital', 'PUT', {
+			capital: leerMonto(form),
+			codigo: new FormData(form).get('codigo') ?? undefined,
+		});
 		return 'Capital guardado';
 	},
 	async nueva(form) {
@@ -219,13 +260,13 @@ document.addEventListener('submit', async (evento) => {
 	try {
 		const mensaje = await accion(form);
 		if (mensaje) {
-			await refrescar();
+			await refrescar().catch(() => location.reload());
 			form.closest('dialog')!.close();
 			avisar(mensaje);
 		}
 	} catch (error) {
 		mostrarError(form, (error as Error).message);
-		if (form === formCodigo) uno<HTMLInputElement>('.codigo').select();
+		if (form === formCodigo) uno<HTMLInputElement>('.codigo', form).select();
 	} finally {
 		form.ariaBusy = null;
 		boton.disabled = form === formFoto && !foto;

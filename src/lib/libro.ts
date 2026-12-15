@@ -67,7 +67,18 @@ export async function mutarJson<T, R>(clave: string, inicial: T, cambiar: (datos
 const CLAVE_LIBRO = 'datos/libro.json';
 const LIBRO_VACIO: Libro = { capital: 0, transacciones: [] };
 
-export const leerLibro = async () => (await leerJson(CLAVE_LIBRO, LIBRO_VACIO)).datos;
+/** Identifica el estado actual del libro: cambia cada vez que se guarda algo. */
+const aVersion = (etag: string | null | undefined) => etag ?? 'vacio';
+
+export async function leerLibroConVersion() {
+	const { datos, etag } = await leerJson(CLAVE_LIBRO, LIBRO_VACIO);
+	return { libro: datos, version: aVersion(etag) };
+}
+
+export const leerLibro = async () => (await leerLibroConVersion()).libro;
+
+/** Consulta la versión sin descargar los datos. */
+export const leerVersion = async () => aVersion((await env.BUCKET.head(CLAVE_LIBRO))?.etag);
 
 export const mutarLibro = <R>(cambiar: (libro: Libro) => R) => mutarJson(CLAVE_LIBRO, LIBRO_VACIO, cambiar);
 

@@ -33,7 +33,7 @@ En local, R2 se simula en `.cloudflare/state/`: no toca los datos reales.
    ```
 
 3. **Conecta GitHub.** En el Worker: Settings → Builds → Connect. Deja vacío el comando de compilación y usa `pnpm cf deploy --force` como comando de despliegue (ya compila). Con `--force`, la configuración del repositorio manda sobre la del panel de Cloudflare. Desde ahí, cada push a `main` publica solo.
-El panel es público: cualquiera con la dirección puede verlo y registrar movimientos. Solo aprobar pide el código. Si algún día quieres restringirlo, activa Cloudflare Access en el Worker.
+El panel es público: cualquiera con la dirección puede verlo y registrar movimientos. Solo aprobar y editar el capital ya definido piden el código. Si algún día quieres restringirlo, activa Cloudflare Access en el Worker.
 
 Para cambiar el código: `pnpm cf workers secrets update CODIGO_APROBACION --worker registro-movimientos`.
 

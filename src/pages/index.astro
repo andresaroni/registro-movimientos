@@ -3,11 +3,11 @@ import '@fontsource-variable/archivo/wdth.css';
 import '../styles/panel.css';
 import { formatear } from '../lib/dinero';
 import { formatearFecha, formatearHora } from '../lib/fecha';
-import { leerLibro, resumir } from '../lib/libro';
+import { leerLibroConVersion, resumir } from '../lib/libro';
 
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 
-const libro = await leerLibro();
+const { libro, version } = await leerLibroConVersion();
 const { capital, retirado, pendiente, saldo, libre } = resumir(libro);
 const { transacciones } = libro;
 
@@ -37,7 +37,7 @@ const kb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024))} KB`;
 		<title>Registro de movimientos</title>
 	</head>
 	<body>
-		<div id="contenido">
+		<div id="contenido" data-version={version}>
 			<header class="cabecera">
 				<div class="ancho">
 					<div class="barra">
@@ -54,7 +54,7 @@ const kb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024))} KB`;
 							<strong>{formatear(saldo)}</strong>
 							<div class="acciones">
 								<button class="boton azul" data-abrir="nueva" disabled={capital === 0}>Nueva transacción</button>
-								<button class="boton ambar" data-abrir="capital">{capital ? 'Editar capital' : 'Definir capital'}</button>
+								<button class="boton ambar" data-abrir="capital" data-con-codigo={capital !== 0}>{capital ? 'Editar capital' : 'Definir capital'}</button>
 							</div>
 							{capital === 0 && <p class="ayuda">Define tu capital para empezar a registrar transacciones.</p>}
 						</div>
@@ -151,6 +151,20 @@ const kb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024))} KB`;
 					<input name="monto" inputmode="decimal" autocomplete="off" placeholder="0,00" required data-dinero />
 				</label>
 				<output class="lectura"></output>
+				<label data-solo-editar hidden>
+					Código de 4 dígitos
+					<input
+						class="codigo"
+						name="codigo"
+						inputmode="numeric"
+						pattern="[0-9]{4}"
+						maxlength="4"
+						autocomplete="off"
+						title="4 dígitos"
+						required
+						disabled
+					/>
+				</label>
 				<p class="error" role="alert"></p>
 				<footer>
 					<button type="button" class="boton contorno" data-cerrar>Cancelar</button>
