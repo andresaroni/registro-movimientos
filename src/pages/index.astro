@@ -1,16 +1,251 @@
 ---
+import '@fontsource-variable/archivo/wdth.css';
+import '../styles/panel.css';
+import { formatear } from '../lib/dinero';
+import { formatearFecha, formatearHora } from '../lib/fecha';
+import { leerLibro, resumir } from '../lib/libro';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+
+const libro = await leerLibro();
+const { capital, retirado, pendiente, saldo, libre } = resumir(libro);
+const { transacciones } = libro;
+
+const pendientes = transacciones.filter((t) => t.estado === 'pendiente').length;
+const filtros = [
+	{ id: 'todas', nombre: 'Todas', total: transacciones.length },
+	{ id: 'pendientes', nombre: 'Pendientes', total: pendientes },
+	{ id: 'aprobadas', nombre: 'Aprobadas', total: transacciones.length - pendientes },
+];
+const ver = filtros.find((f) => f.id === Astro.url.searchParams.get('ver'))?.id ?? 'todas';
+const visibles = transacciones
+	.filter((t) => ver === 'todas' || (ver === 'pendientes') === (t.estado === 'pendiente'))
+	.toReversed();
+
+const porcentaje = (centavos: number) => `${capital ? (centavos / capital) * 100 : 0}%`;
+const kb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024))} KB`;
 ---
 
-<html lang="en">
+<html lang="es-EC">
 	<head>
 		<meta charset="utf-8" />
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<link rel="icon" href="/favicon.ico" />
-		<meta name="viewport" content="width=device-width" />
-		<meta name="generator" content={Astro.generator} />
-		<title>Astro</title>
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex, nofollow" />
+		<meta name="theme-color" content="#0b0b0b" />
+		<title>Registro de movimientos</title>
 	</head>
 	<body>
-		<h1>Astro</h1>
+		<div id="contenido">
+			<header class="cabecera">
+				<div class="ancho">
+					<div class="barra">
+						<h1>Registro de movimientos</h1>
+						<p class="reloj">
+							<span>Guayaquil</span>
+							<time id="reloj">{formatearFecha(new Date())}, {formatearHora(new Date())}</time>
+						</p>
+					</div>
+
+					<div class="resumen">
+						<div class="saldo">
+							<p>Saldo disponible</p>
+							<strong>{formatear(saldo)}</strong>
+							<div class="acciones">
+								<button class="boton azul" data-abrir="nueva" disabled={capital === 0}>Nueva transacción</button>
+								<button class="boton ambar" data-abrir="capital">{capital ? 'Editar capital' : 'Definir capital'}</button>
+							</div>
+							{capital === 0 && <p class="ayuda">Define tu capital para empezar a registrar transacciones.</p>}
+						</div>
+
+						<dl class="cuenta">
+							<div><dt>Capital</dt><dd>{formatear(capital)}</dd></div>
+							<div><dt><i class="punto verde"></i>Retirado (aprobado)</dt><dd>{formatear(retirado)}</dd></div>
+							<div><dt><i class="punto ambar"></i>Pendiente de aprobar</dt><dd>{formatear(pendiente)}</dd></div>
+							<div class="total"><dt><i class="punto blanco"></i>Queda si apruebas todo</dt><dd>{formatear(libre)}</dd></div>
+						</dl>
+					</div>
+
+					<div class="medidor" aria-hidden="true">
+						<span class="verde" style={{ width: porcentaje(retirado) }}></span>
+						<span class="ambar" style={{ width: porcentaje(pendiente) }}></span>
+						<span class="blanco" style={{ width: porcentaje(libre) }}></span>
+					</div>
+				</div>
+			</header>
+
+			<main class="ancho">
+				<div class="titulo">
+					<h2>Transacciones</h2>
+					<nav aria-label="Filtrar transacciones">
+						{filtros.map((f) => (
+							<a href={f.id === 'todas' ? '/' : `/?ver=${f.id}`} aria-current={f.id === ver ? 'page' : undefined}>
+								{f.nombre} <span>{f.total}</span>
+							</a>
+						))}
+					</nav>
+				</div>
+
+				{visibles.length === 0 ? (
+					<p class="vacio">
+						{ver === 'pendientes'
+							? 'No tienes transacciones pendientes.'
+							: ver === 'aprobadas'
+								? 'Aún no has aprobado ninguna transacción.'
+								: 'Aún no hay transacciones. La primera que registres aparecerá aquí.'}
+					</p>
+				) : (
+					<ul class="lista">
+						{visibles.map((t) => (
+							<li data-id={t.id} data-monto={formatear(t.monto)} data-concepto={t.concepto}>
+								<div class="principal">
+									<strong class="monto">{formatear(t.monto)}</strong>
+									<span class="concepto">{t.concepto || 'Sin concepto'}</span>
+								</div>
+								<div class="momento">
+									<span>Registrada</span>
+									<time datetime={t.creadaEn}>{formatearFecha(t.creadaEn)}<b>{formatearHora(t.creadaEn)}</b></time>
+								</div>
+								<div class="momento">
+									{t.aprobadaEn && (
+										<>
+											<span>Aprobada</span>
+											<time datetime={t.aprobadaEn}>{formatearFecha(t.aprobadaEn)}<b>{formatearHora(t.aprobadaEn)}</b></time>
+										</>
+									)}
+								</div>
+								<span class:list={['estado', t.estado]}>{t.estado === 'pendiente' ? 'Pendiente' : 'Aprobada'}</span>
+								<div class="operaciones">
+									{t.estado === 'pendiente' && (
+										<>
+											<button class="boton verde" data-abrir="aprobar">Aprobar</button>
+											<button class="boton rojo" data-abrir="eliminar">Eliminar</button>
+										</>
+									)}
+									{t.comprobante && (
+										<button
+											class="miniatura"
+											data-abrir="comprobante"
+											data-archivo={t.comprobante.archivo}
+											data-peso={kb(t.comprobante.bytes)}
+										>
+											<img src={`/api/comprobantes/${t.comprobante.archivo}`} alt="" loading="lazy" width="44" height="44" />
+											<span class="boton violeta">Ver comprobante</span>
+										</button>
+									)}
+								</div>
+							</li>
+						))}
+					</ul>
+				)}
+			</main>
+		</div>
+
+		<dialog id="capital" aria-labelledby="t-capital">
+			<form data-form="capital">
+				<h2 id="t-capital">Tu capital</h2>
+				<p>Es el total del que se descuentan los retiros aprobados.</p>
+				<label>
+					Capital en dólares
+					<input name="monto" inputmode="decimal" autocomplete="off" placeholder="0,00" required data-dinero />
+				</label>
+				<output class="lectura"></output>
+				<p class="error" role="alert"></p>
+				<footer>
+					<button type="button" class="boton contorno" data-cerrar>Cancelar</button>
+					<button class="boton ambar">Guardar capital</button>
+				</footer>
+			</form>
+		</dialog>
+
+		<dialog id="nueva" aria-labelledby="t-nueva">
+			<form data-form="nueva">
+				<h2 id="t-nueva">Nueva transacción</h2>
+				<p>Quedará pendiente, con la fecha y hora de Guayaquil del momento en que la registres.</p>
+				<label>
+					Monto a retirar en dólares
+					<input name="monto" inputmode="decimal" autocomplete="off" placeholder="0,00" required data-dinero />
+				</label>
+				<output class="lectura"></output>
+				<label>
+					Concepto (opcional)
+					<input name="concepto" maxlength="120" autocomplete="off" placeholder="Ej. Pago de arriendo" />
+				</label>
+				<p class="error" role="alert"></p>
+				<footer>
+					<button type="button" class="boton contorno" data-cerrar>Cancelar</button>
+					<button class="boton azul">Registrar transacción</button>
+				</footer>
+			</form>
+		</dialog>
+
+		<dialog id="aprobar" aria-labelledby="t-aprobar">
+			<form data-form="codigo">
+				<h2 id="t-aprobar">Aprobar <span data-ref="monto"></span></h2>
+				<p>Paso 1 de 2. Escribe tu código de 4 dígitos.</p>
+				<label>
+					Código de aprobación
+					<input
+						class="codigo"
+						name="codigo"
+						inputmode="numeric"
+						pattern="[0-9]{4}"
+						maxlength="4"
+						autocomplete="off"
+						title="4 dígitos"
+						required
+					/>
+				</label>
+				<p class="error" role="alert"></p>
+				<footer>
+					<button type="button" class="boton contorno" data-cerrar>Cancelar</button>
+					<button class="boton verde">Continuar</button>
+				</footer>
+			</form>
+			<form data-form="foto" hidden>
+				<h2>Aprobar <span data-ref="monto"></span></h2>
+				<p>Paso 2 de 2. Sube la foto del comprobante.</p>
+				<label class="carga">
+					<input type="file" name="foto" accept="image/*" />
+					<img alt="Vista previa del comprobante" hidden />
+					<span class="invitacion"><b>Elegir foto</b>o arrástrala hasta aquí</span>
+				</label>
+				<output class="lectura"></output>
+				<p class="error" role="alert"></p>
+				<footer>
+					<button type="button" class="boton contorno" data-cerrar>Cancelar</button>
+					<button class="boton verde" disabled>Aprobar transacción</button>
+				</footer>
+			</form>
+		</dialog>
+
+		<dialog id="eliminar" aria-labelledby="t-eliminar">
+			<form data-form="eliminar">
+				<h2 id="t-eliminar">¿Eliminar <span data-ref="monto"></span>?</h2>
+				<p>La transacción pendiente se borrará y no se podrá recuperar.</p>
+				<p class="error" role="alert"></p>
+				<footer>
+					<button type="button" class="boton contorno" data-cerrar>Cancelar</button>
+					<button class="boton rojo">Eliminar transacción</button>
+				</footer>
+			</form>
+		</dialog>
+
+		<dialog id="comprobante" class="visor" aria-labelledby="t-comprobante">
+			<h2 id="t-comprobante">Comprobante de <span data-ref="monto"></span></h2>
+			<p data-ref="detalle"></p>
+			<img alt="Comprobante de la transacción" />
+			<footer>
+				<a class="boton violeta" target="_blank" rel="noopener">Abrir en otra pestaña</a>
+				<button type="button" class="boton contorno" data-cerrar>Cerrar</button>
+			</footer>
+		</dialog>
+
+		<p id="aviso" role="status" popover="manual"></p>
+
+		<script>
+			import '../scripts/panel';
+		</script>
 	</body>
 </html>

@@ -1,43 +1,46 @@
-# Astro Starter Kit: Minimal
+# Registro de movimientos
+
+Panel para controlar un capital y sus retiros. Cada retiro se registra como pendiente y se aprueba con un código de 4 dígitos y la foto del comprobante.
+
+Hecho con Astro sobre Cloudflare Workers. Los datos y las imágenes se guardan en R2.
+
+## Desarrollo
 
 ```sh
-pnpm create astro@latest -- --template minimal
+pnpm install
+cp .dev.vars.example .dev.vars   # y escribe tu código de 4 dígitos
+pnpm dev
 ```
 
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
+En local, R2 se simula en `.cloudflare/state/`: no toca los datos reales.
 
-## 🚀 Project Structure
+| Comando       | Acción                                   |
+| :------------ | :--------------------------------------- |
+| `pnpm dev`    | Servidor local en `localhost:4321`       |
+| `pnpm check`  | Revisa los tipos                         |
+| `pnpm test`   | Pruebas del manejo de montos             |
+| `pnpm build`  | Compila para producción                  |
+| `pnpm run deploy` | Compila y publica en Cloudflare |
 
-Inside of your Astro project, you'll see the following folders and files:
+## Publicar en Cloudflare
 
-```text
-/
-├── public/
-├── src/
-│   └── pages/
-│       └── index.astro
-└── package.json
-```
+1. **Activa R2** en el panel de Cloudflare (una sola vez por cuenta).
+2. **Primera publicación desde tu equipo.** Crea el Worker, el bucket y el secreto con el código:
 
-Astro looks for `.astro` or `.md` files in the `src/pages/` directory. Each page is exposed as a route based on its file name.
+   ```sh
+   pnpm cf auth login
+   pnpm cf deploy --secrets-file .dev.vars
+   ```
 
-There's nothing special about `src/components/`, but that's where we like to put any Astro/React/Vue/Svelte/Preact components.
+3. **Protege el acceso.** La dirección `workers.dev` es pública: activa Cloudflare Access para ese Worker y permite solo tu correo. Hazlo antes de registrar datos reales.
+4. **Conecta GitHub.** En el Worker: Settings → Builds → Connect. Deja vacío el comando de compilación y usa `pnpm cf deploy` como comando de despliegue (ya compila). Desde ahí, cada push a `main` publica solo.
 
-Any static assets, like images, can be placed in the `public/` directory.
+Para cambiar el código: `pnpm cf workers secrets update CODIGO_APROBACION --worker registro-movimientos`.
 
-## 🧞 Commands
+## Qué se guarda en R2
 
-All commands are run from the root of the project, from a terminal:
-
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `pnpm install`             | Installs dependencies                            |
-| `pnpm dev`             | Starts local dev server at `localhost:4321`      |
-| `pnpm build`           | Build your production site to `./dist/`          |
-| `pnpm preview`         | Preview your build locally, before deploying     |
-| `pnpm astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `pnpm astro -- --help` | Get help using the Astro CLI                     |
-
-## 👀 Want to learn more?
-
-Feel free to check [our documentation](https://docs.astro.build) or jump into our [Discord server](https://astro.build/chat).
+| Objeto                | Contenido                                         |
+| :-------------------- | :------------------------------------------------ |
+| `datos/libro.json`    | Capital y transacciones (montos en centavos, UTC) |
+| `datos/intentos.json` | Contador de códigos fallidos                      |
+| `comprobantes/*`      | Fotos optimizadas (WebP, o JPEG desde Safari)     |
