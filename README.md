@@ -32,8 +32,8 @@ En local, R2 se simula en `.cloudflare/state/`: no toca los datos reales.
    pnpm cf deploy --secrets-file .dev.vars
    ```
 
-3. **Protege el acceso.** La dirección `workers.dev` es pública: activa Cloudflare Access para ese Worker y permite solo tu correo. Hazlo antes de registrar datos reales.
-4. **Conecta GitHub.** En el Worker: Settings → Builds → Connect. Deja vacío el comando de compilación y usa `pnpm cf deploy` como comando de despliegue (ya compila). Desde ahí, cada push a `main` publica solo.
+3. **Conecta GitHub.** En el Worker: Settings → Builds → Connect. Deja vacío el comando de compilación y usa `pnpm cf deploy --force` como comando de despliegue (ya compila). Con `--force`, la configuración del repositorio manda sobre la del panel de Cloudflare. Desde ahí, cada push a `main` publica solo.
+4. **Protege el acceso y activa la dirección.** El panel se publica sin dirección pública porque no tiene inicio de sesión. Configura Cloudflare Access para el Worker, permite solo tu correo y después cambia `workersDev` a `true` en `cloudflare.config.ts`.
 
 Para cambiar el código: `pnpm cf workers secrets update CODIGO_APROBACION --worker registro-movimientos`.
 
